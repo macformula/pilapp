@@ -1,11 +1,12 @@
-use rppal::gpio::Gpio;
-use rppal::system::DeviceInfo;
+mod io;
+
+use io::{InputBlock, IoValue, OutputBlock};
 
 use std::error::Error;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use libc::{MCL_CURRENT, MCL_FUTURE, mlockall};
+use libc::{mlockall, MCL_CURRENT, MCL_FUTURE};
 
 enum SpinTime {
     Percent(f64),
@@ -19,6 +20,7 @@ impl SpinTime {
         }
     }
 }
+
 //run a loop with a task F. Spin for the end so thread wakes up in time
 struct MainLoop<F> {
     period: Duration,
@@ -55,7 +57,14 @@ where
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn transform(inputs: &[IoValue], outputs: &mut [IoValue], led_on: &mut bool) {
+    if let IoValue::Digital(false) = inputs[0] {
+        *led_on = !*led_on;
+    }
+    outputs[0] = IoValue::Digital(*led_on);
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
     // de-lazify memory. This might end up being way overkill, and it probably
     // makes sense to instead lock down just the logger loop.
     if unsafe { mlockall(MCL_CURRENT | MCL_FUTURE) != 0 } {
@@ -65,21 +74,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runs = runs.parse::<usize>().unwrap();
     let period = std::env::args().nth(2).expect("no period given");
     let period = period.parse::<u64>().unwrap();
-    let mut pin = Gpio::new()?.get(17)?.into_output();
-    // just to allow for logging before switching, remove from final app
-    pin.set_low();
-    // https://stackoverflow.com/questions/79719857/how-do-i-avoid-memory-being-swapped-in-rust
-    let mut on: bool = true;
+    // it makes sense to have a default input value, in my opinion.
+    let mut inputs = InputBlock::new(vec![("button".into(), 27, IoValue::Digital(false))])?;
+    // outputs start low, which gives time for logging before switching.
+    let mut outputs = OutputBlock::new(vec![("led".into(), 17, IoValue::Digital(false))])?;
+
+    let mut in_buf = vec![IoValue::Digital(false); inputs.len()];
+    let mut out_buf = vec![IoValue::Digital(false); outputs.len()];
+    let mut led_on = false;
+
     let mut test_1000 = MainLoop {
         period: Duration::from_millis(period),
         spintime: SpinTime::Percent(100.0),
-        // closure!
-        task: move || -> Result<(), Box<dyn std::error::Error>> {
-            match on {
-                true => pin.set_high(),
-                false => pin.set_low(),
-            }
-            on = !on;
+        task: move || -> Result<(), Box<dyn Error>> {
+            inputs.read_into(&mut in_buf)?;
+            transform(&in_buf, &mut out_buf, &mut led_on);
+            outputs.write_all(&out_buf)?;
             Ok(())
         },
     };

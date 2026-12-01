@@ -1,8 +1,8 @@
 [package]
-name = "pilapp"
+name = "io_blocks"
 version = "0.1.0"
-edition = "2024"
+edition = "2021"
 
 [dependencies]
-libc = "0.2.191"
-rppal = "0.22.1"
+rppal = "0.19"
+libc = "0.2"

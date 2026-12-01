@@ -2,8 +2,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import sys
 
-sampling_frequency = 24_000_000
-pil_frequency = 100
+sampling_frequency = int(sys.argv[2]) if sys.argv[2] else 24_000_000
+pil_frequency = int(sys.argv[3]) if sys.argv[3] else 100
 center_mean = True
 expected = sampling_frequency / pil_frequency
 path = sys.argv[1]

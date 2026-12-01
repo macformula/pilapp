@@ -67,9 +67,6 @@ fn main() -> io::Result<()> {
                 switches.push(since);
                 continuous.flush()?;
                 since = 0;
-                if switches.len() > 5 {
-                    println!()
-                }
             }
             since += 1;
             prev = b;
